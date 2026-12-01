@@ -54,8 +54,12 @@ function sweepAllowed(method, path, who) {
     if (p === "/api/notes" && (method === "GET" || method === "POST")) return true;
     if (method === "POST" && (p === "/api/notes/meeting" || /^\/api\/notes\/[\w-]+\/answer$/.test(p))) return true;
   }
+  // Nicky (2026-12-01): the personal Claude may add tasks straight onto Pezza Media and the personal cards.
+  if (who === "claude" && method === "POST" && p === "/api/tasks") return true;
   return false;
 }
+// Cards the personal Claude may add tasks to directly (never sn/tmrw, never the Jobs card).
+const CLAUDE_TASK_CARDS = ["pezza", "study", "family", "tallulah", "frolic", "admin"];
 // Cards each background check may change. Work Claude: the two brands only.
 const WORK_CARDS = ["sn", "tmrw"];
 const mayTouch = (role, project) => role === "owner" || (role === "work" ? WORK_CARDS.includes(project) : !WORK_CARDS.includes(project));
@@ -424,7 +428,8 @@ export class Board extends DurableObject {
       const t = cleanTask(body);
       if (!t.text) return [400, { error: "The task needs some text" }];
       if (!hasProject(t.project)) return [400, { error: "Unknown card" }];
-      if (!mayTouch(role, t.project)) return [403, { error: "Work Claude can only add to Simply Nootropics and Tmrw" }];
+      if (!mayTouch(role, t.project)) return [403, { error: role === "work" ? "Work Claude can only add to Simply Nootropics and Tmrw" : "That card is off limits for this check" }];
+      if (role === "claude" && !CLAUDE_TASK_CARDS.includes(t.project)) return [403, { error: "Claude can add tasks to Pezza Media, Study, Family, Tallulah, Frolic and Life Admin only" }];
       if (role !== "owner") {
         if (d.tasks.some((x) => !x.done && x.project === t.project && similar(x.text, t.text))) return [409, { error: "Already on the list" }];
         t.addedBy = role;

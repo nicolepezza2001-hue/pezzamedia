@@ -185,3 +185,6 @@ Waiting/in-progress pills use classes .tq-tag/.tq-tags (.tq-badge is the card co
 
 ### Snooze on every row (2026-11-26)
 💤 Snooze shows on every open row, with 1, 3, 5 or 7 days. Tasks and repeats: the due date moves forward that many days (from today, or from the due date if it is already in the future), so the row drops into Coming up; `snoozeUntil` is set to the new due date for the "💤 Snoozed until" label and is cleared if she edits the date. Waiting-on and Chase rows keep the old behaviour (`snoozeUntil`, not counted as a chase). The next copy of a repeat starts without snooze, progress or chased marks.
+
+### Personal Claude can add tasks (2026-12-01)
+The "claude" sweep key may `POST /api/tasks` straight onto Pezza Media and the personal cards (pezza, study, family, tallulah, frolic, admin). Rows show "✨ Added by Claude". It gets 409 if a similar open item is already there and 403 on sn, tmrw or the Jobs card. Use it when Nicky asks for something to be a task; anything she hasn't asked for still goes in as a suggestion.
