@@ -56,6 +56,8 @@ function sweepAllowed(method, path, who) {
   }
   // Nicky (2026-12-01): the personal Claude may add tasks straight onto Pezza Media and the personal cards.
   if (who === "claude" && method === "POST" && p === "/api/tasks") return true;
+  // Nicky (2026-12-04): and edit tasks there (dates, text), same cards.
+  if (who === "claude" && method === "PUT" && /^\/api\/tasks\/[\w-]+$/.test(p)) return true;
   return false;
 }
 // Cards the personal Claude may add tasks to directly (never sn/tmrw, never the Jobs card).
@@ -458,6 +460,8 @@ export class Board extends DurableObject {
       }
       if (!tm[2] && method === "PUT") {
         const next = cleanTask(body, t);
+        if (role === "claude" && !(CLAUDE_TASK_CARDS.includes(t.project) && CLAUDE_TASK_CARDS.includes(next.project)))
+          return [403, { error: "Claude can edit tasks on Pezza Media, Study, Family, Tallulah, Frolic and Life Admin only" }];
         if (!next.text) return [400, { error: "The task needs some text" }];
         if (!hasProject(next.project)) return [400, { error: "Unknown card" }];
         // Changing the date by hand ends a snooze on a task.
