@@ -60,6 +60,8 @@ function sweepAllowed(method, path, who) {
   if (who === "claude" && method === "POST" && p === "/api/tasks") return true;
   // Nicky (2026-12-04): and edit tasks there (dates, text), same cards.
   if (who === "claude" && method === "PUT" && /^\/api\/tasks\/[\w-]+$/.test(p)) return true;
+  // Nicky (2026-12-07): each Upwork application sent counts as one done on the scoreboard.
+  if (who === "claude" && method === "POST" && p === "/api/stats/applied") return true;
   return false;
 }
 // Cards the personal Claude may add tasks to directly (never sn/tmrw, never the Jobs card).
@@ -426,6 +428,30 @@ export class Board extends DurableObject {
                                 lastSweep: d.lastSweep, sweeps: d.sweeps || {}, stats: d.stats || { days: {} }, updated: d.updated, settings: d.settings, ...extra }];
     const hasProject = (id) => d.projects.some((x) => x.id === id);
     const today = isDate(body?.today) ? body.today : new Date().toISOString().slice(0, 10);
+
+    // ----- Upwork applications on the scoreboard (Nicky, 2026-12-07) -----
+    // Each job marked "sent" on Jobs HQ counts as one done on its day. Idempotent per job id;
+    // on:false (skipped or unmarked) takes it back off. Skipped jobs never count.
+    if (p === "/api/stats/applied" && method === "POST") {
+      if (role === "work") return [403, { error: "Not allowed." }];
+      const items = Array.isArray(body?.items) ? body.items.slice(0, 500) : [body || {}];
+      d.stats ||= { days: {} };
+      d.stats.applied ||= {};
+      let changed = 0;
+      for (const it of items) {
+        const job = String(it?.job || "");
+        if (!/^[\w.-]{1,100}$/.test(job)) continue;
+        const day = isDate(it?.day) ? it.day : today;
+        const had = d.stats.applied[job];
+        if (it?.on === false) {
+          if (had) { if (d.stats.days[had]) d.stats.days[had]--; delete d.stats.applied[job]; changed++; }
+        } else if (!had) {
+          d.stats.applied[job] = day; d.stats.days[day] = (d.stats.days[day] || 0) + 1; changed++;
+        }
+      }
+      if (changed) { d.updated = new Date().toISOString(); await this.save(); }
+      return [200, { ok: true, changed, stats: { days: d.stats.days } }];
+    }
 
     // ----- tasks (kinds: task, waiting, repeat) -----
     if (p === "/api/tasks" && method === "POST") {

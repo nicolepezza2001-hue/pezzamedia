@@ -193,3 +193,9 @@ The "claude" sweep key may `POST /api/tasks` straight onto Pezza Media and the p
 With the work X-Sweep key:
 - `PUT /api/notes/item/<id>`: only items whose brand is sn, tmrw or both; only the fields text, person, brand (sn/tmrw/both), link, detail. Any other field gets 403. Sets `editedBy: "work"`. DELETE stays blocked.
 - `PUT /api/tasks/<id>` with `{"due":"YYYY-MM-DD"}` only, on sn/tmrw tasks. Any other field gets 403. Sets `editedBy: "work"`. DELETE stays blocked.
+
+## Upwork applications count on the scoreboard (2026-12-07)
+Each job marked "Mark as sent" on Jobs HQ counts as one done on the Tasks HQ scoreboard (done today, best day, week, streak). Skipped jobs never count.
+- Worker: `POST /api/stats/applied` with `{job, day, on}` or `{items:[...]}`. Idempotent per job id (kept in `stats.applied`); `on:false` takes it back off. Owner key and the personal Claude key (`X-Sweep` claude) may call it; the work key may not.
+- Jobs HQ (`hq.js?v=14`) calls it when she marks a job sent or skipped. Tasks HQ (`tq.js?v=31`) re-sends any mark from this browser dated 2026-12-07 or later that the Worker hasn't counted yet.
+- When Claude marks a job applied in data.json, it must also POST `/api/stats/applied` with the claude key and the day it was sent.

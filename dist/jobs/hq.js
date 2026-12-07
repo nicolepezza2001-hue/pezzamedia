@@ -155,6 +155,7 @@
       if (a === "next") { jobIndex++; return renderViewer(); }
       if (a === "applied" || a === "skipped") {
         state.jobs[j.id] = { s: a, t: Date.now() }; saveState();
+        countOnTasksHQ(j.id, a === "applied");
         toast(a === "applied" ? "Marked as sent" : "Skipped");
         if (showDone) jobIndex++;
         renderViewer();
@@ -225,6 +226,15 @@
     };
   }
 
+  // Each application sent counts as one done on the Tasks HQ scoreboard (Nicky, 2026-12-07). Skipped never counts.
+  var TQ_API = "https://pezza-hq.nicole-pezza2001.workers.dev", PW = null;
+  function localDay() { var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; }; return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); }
+  function countOnTasksHQ(id, on) {
+    if (!PW) return;
+    fetch(TQ_API + "/api/stats/applied", { method: "POST", headers: { "Content-Type": "application/json", "X-Key": PW },
+      body: JSON.stringify({ job: id, on: on, day: localDay(), today: localDay() }) }).catch(function () {});
+  }
+
   // ---------- boot ----------
   async function open(pw, remember) {
     var msg = document.getElementById("lock-msg");
@@ -237,6 +247,7 @@
       return;
     }
     set(remember ? "l" : "s", PW_KEY, pw);
+    PW = pw;
     D.channels.forEach(function (c) { channelById[c.id] = c; });
     loadState();
     document.getElementById("lock").hidden = true;

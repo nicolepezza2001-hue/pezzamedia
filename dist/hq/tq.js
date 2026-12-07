@@ -905,11 +905,32 @@
       <img src="tools/icon-${id}.svg" alt="" width="44" height="44"><span><b>${esc(name)}</b><small>${toolStat(id) || esc(sub)}</small></span></a>`).join("");
   }
 
+  // Upwork applications count on the scoreboard (Nicky, 2026-12-07). Jobs HQ reports each mark itself;
+  // this catches any mark it couldn't send (offline, other tab). Sent = +1 on its day, skipped = never counts.
+  const APPLIED_FROM = "2026-12-07";
+  async function syncApplied() {
+    let local = {}; try { local = JSON.parse(localStorage.getItem("hq-state-v2") || "{}"); } catch (e) {}
+    const known = board.stats?.applied || {}, items = [];
+    for (const [job, m] of Object.entries(local.jobs || {})) {
+      if (!m || !m.t || m.auto) continue;
+      const day = isoOf(new Date(m.t));
+      if (day < APPLIED_FROM) continue;
+      if (m.s === "applied" && !known[job]) items.push({ job, day, on: true });
+      if (m.s !== "applied" && known[job]) items.push({ job, on: false });
+    }
+    if (!items.length) return;
+    try {
+      const r = await api("/api/stats/applied", { method: "POST", body: JSON.stringify({ items, today: todayISO() }) });
+      if (r.changed) { board = await api("/api/board"); render(); }
+    } catch (e) {}
+  }
+
   async function load() {
     const [b] = await Promise.all([api("/api/board"), loadJobs()]);
     board = b;
     render();
     loadTools();
+    syncApplied();
   }
 
   function showApp() { $("#tq-lock").hidden = true; $("#tq-app").hidden = false; }
