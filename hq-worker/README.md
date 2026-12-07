@@ -188,3 +188,8 @@ Waiting/in-progress pills use classes .tq-tag/.tq-tags (.tq-badge is the card co
 
 ### Personal Claude can add tasks (2026-12-01)
 The "claude" sweep key may `POST /api/tasks` straight onto Pezza Media and the personal cards (pezza, study, family, tallulah, frolic, admin). Rows show "✨ Added by Claude". It gets 409 if a similar open item is already there and 403 on sn, tmrw or the Jobs card. Since 2026-12-04 it may also `PUT /api/tasks/<id>` to edit tasks on the same cards (only the fields sent change, e.g. `{"due":"2026-12-04"}`; it cannot move a task to sn, tmrw or Jobs). Use it when Nicky asks for something to be a task; anything she hasn't asked for still goes in as a suggestion.
+
+### Work Claude can edit meeting items and move sn/tmrw due dates (2026-12-07)
+With the work X-Sweep key:
+- `PUT /api/notes/item/<id>`: only items whose brand is sn, tmrw or both; only the fields text, person, brand (sn/tmrw/both), link, detail. Any other field gets 403. Sets `editedBy: "work"`. DELETE stays blocked.
+- `PUT /api/tasks/<id>` with `{"due":"YYYY-MM-DD"}` only, on sn/tmrw tasks. Any other field gets 403. Sets `editedBy: "work"`. DELETE stays blocked.

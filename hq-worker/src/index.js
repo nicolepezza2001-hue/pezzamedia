@@ -53,6 +53,8 @@ function sweepAllowed(method, path, who) {
     // Meeting notes (Nicky, 2026-11-20): read, add items, answer items, log a meeting.
     if (p === "/api/notes" && (method === "GET" || method === "POST")) return true;
     if (method === "POST" && (p === "/api/notes/meeting" || /^\/api\/notes\/[\w-]+\/answer$/.test(p))) return true;
+    // Nicky (2026-12-07): edit meeting-notes items (sn/tmrw/both, limited fields, never delete) and move sn/tmrw task due dates.
+    if (method === "PUT" && (/^\/api\/notes\/item\/[\w-]+$/.test(p) || /^\/api\/tasks\/[\w-]+$/.test(p))) return true;
   }
   // Nicky (2026-12-01): the personal Claude may add tasks straight onto Pezza Media and the personal cards.
   if (who === "claude" && method === "POST" && p === "/api/tasks") return true;
@@ -458,6 +460,16 @@ export class Board extends DurableObject {
         await this.save();
         return role === "owner" ? board() : [200, { ok: true, id: t.id }];
       }
+      if (!tm[2] && method === "PUT" && role === "work") {
+        // Work Claude may only move the due date of sn/tmrw tasks (Nicky, 2026-12-07).
+        const extra = Object.keys(body || {}).filter((k) => k !== "due" && k !== "today");
+        if (extra.length || !("due" in body)) return [403, { error: "Work Claude can only change the due date" }];
+        if (body.due && !isDate(body.due)) return [400, { error: "Due must be YYYY-MM-DD" }];
+        if (t.kind !== "waiting" && (body.due || "") !== (t.due || "")) delete t.snoozeUntil;
+        t.due = body.due || ""; if (!t.due) delete t.due;
+        t.editedBy = "work"; t.edited = new Date().toISOString();
+        await this.save(); return [200, { ok: true, id: t.id }];
+      }
       if (!tm[2] && method === "PUT") {
         const next = cleanTask(body, t);
         if (role === "claude" && !(CLAUDE_TASK_CARDS.includes(t.project) && CLAUDE_TASK_CARDS.includes(next.project)))
@@ -642,6 +654,18 @@ export class Board extends DurableObject {
         return role === "owner" ? all() : [200, { ok: true, id: it.id }];
       }
       const im = p.match(/^\/api\/notes\/item\/([\w-]+)$/);
+      if (im && role === "work" && method === "PUT") {
+        const it = M.items.find((x) => x.id === im[1]);
+        if (!it || !WB.includes(it.brand)) return [404, { error: "That item isn't there any more" }];
+        const allowed = ["text", "person", "brand", "link", "detail"];
+        const extra = Object.keys(body || {}).filter((k) => !allowed.includes(k) && k !== "today");
+        if (extra.length) return [403, { error: "Work Claude can only change text, person, brand, link and detail" }];
+        if ("brand" in body && !WB.includes(body.brand)) return [403, { error: "Brand must be sn, tmrw or both" }];
+        for (const [k, n] of [["text", 500], ["person", 80], ["link", 500], ["detail", 2000]]) if (k in body) it[k] = str(body[k], n) || (k === "text" || k === "person" ? it[k] : "");
+        if ("brand" in body) it.brand = body.brand;
+        it.editedBy = "work"; it.edited = new Date().toISOString();
+        await saveM(); return [200, { ok: true, id: it.id }];
+      }
       if (im && role === "owner") {
         const it = M.items.find((x) => x.id === im[1]);
         if (!it) return [404, { error: "That item isn't there any more" }];
