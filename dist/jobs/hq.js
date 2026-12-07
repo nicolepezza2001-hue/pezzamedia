@@ -30,6 +30,18 @@
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function linkify(s) { return esc(s).replace(/(https?:\/\/[^\s)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>'); }
   var state = { jobs: {}, leads: {} };
+
+  // Job cards expire 7 days after they were posted, so old unsent picks stop counting as "to do" (Nicky, 2026-12-07: "fix forever").
+  var EXPIRE_DAYS = 7, MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  function jobAgeDays(p) {
+    p = String(p || ""); var now = new Date(), d = null, m;
+    if ((m = p.match(/(\d{4})-(\d{2})-(\d{2})/))) d = new Date(+m[1], +m[2] - 1, +m[3]);
+    else if ((m = p.match(/(\d{1,2})\s+([A-Za-z]{3})/)) && MON[m[2].toLowerCase()] != null) {
+      d = new Date(now.getFullYear(), MON[m[2].toLowerCase()], +m[1]);
+      if (d - now > 2 * 864e5) d.setFullYear(d.getFullYear() - 1);
+    }
+    return d ? Math.floor((now - d) / 864e5) : 0;
+  }
   function loadState() { try { var s = JSON.parse(get("l", STATE_KEY) || "{}"); state.jobs = s.jobs || {}; state.leads = s.leads || {}; } catch (e) {}
     D.jobs = (D.jobs || []).filter(function (j) { return j && j.id; });
     D.jobs.forEach(function (j) {
@@ -38,6 +50,7 @@
       var g = j.flags; if (typeof g === "string") g = [g]; j.flags = Array.isArray(g) ? g.map(String) : [];
     });
     D.jobs.forEach(function (j) { if (j.done && !state.jobs[j.id]) state.jobs[j.id] = { s: j.done, t: 0, auto: 1 }; });
+    D.jobs.forEach(function (j) { if (!state.jobs[j.id] && jobAgeDays(j.posted) > EXPIRE_DAYS) state.jobs[j.id] = { s: "skipped", t: 0, auto: 1, expired: 1 }; });
     (D.leads || []).forEach(function (l) { if (l.sent && !state.leads[l.id]) state.leads[l.id] = { t: 0, auto: 1 }; }); }
   function saveState() { set("l", STATE_KEY, JSON.stringify(state)); }
   function toast(msg) { var t = document.querySelector(".toast"); if (!t) { t = document.createElement("div"); t.className = "toast"; document.body.appendChild(t); } t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove("on"); }, 1600); }

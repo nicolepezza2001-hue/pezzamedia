@@ -58,6 +58,18 @@
   // ----- Jobs HQ (pezzamedia.com/jobs) sits under this HQ: same password unlocks its encrypted data -----
   let jobs = null;
   const b64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+
+  // Job cards expire 7 days after they were posted, so old unsent picks stop counting as "to do" (Nicky, 2026-12-07: "fix forever").
+  var EXPIRE_DAYS = 7, MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  function jobAgeDays(p) {
+    p = String(p || ""); var now = new Date(), d = null, m;
+    if ((m = p.match(/(\d{4})-(\d{2})-(\d{2})/))) d = new Date(+m[1], +m[2] - 1, +m[3]);
+    else if ((m = p.match(/(\d{1,2})\s+([A-Za-z]{3})/)) && MON[m[2].toLowerCase()] != null) {
+      d = new Date(now.getFullYear(), MON[m[2].toLowerCase()], +m[1]);
+      if (d - now > 2 * 864e5) d.setFullYear(d.getFullYear() - 1);
+    }
+    return d ? Math.floor((now - d) / 864e5) : 0;
+  }
   async function loadJobs() {
     try {
       const box = await (await fetch("../jobs/data.enc.json?t=" + Date.now(), { cache: "no-store" })).json();
@@ -69,7 +81,7 @@
       const doneL = (id) => (local.leads || {})[id];
       // "To do" = job cards she hasn't sent or skipped yet (Jobs HQ's own marks, saved in this browser, count too).
       // The Today list is news and suggestions, so it no longer drives the number (Nicky, 2026-11-24: "why 4 if its 0").
-      const open = (D.jobs || []).filter((j) => !doneJ(j.id));
+      const open = (D.jobs || []).filter((j) => !doneJ(j.id) && jobAgeDays(j.posted) <= EXPIRE_DAYS);
       const hotIds = new Set((D.today || []).filter((t) => t.hot && t.job).map((t) => t.job));
       jobs = { open: open.length, hot: open.some((j) => hotIds.has(j.id)) };
       try { sessionStorage.setItem("hq-pw", key); } catch (e) {} // so Jobs HQ opens without asking again
